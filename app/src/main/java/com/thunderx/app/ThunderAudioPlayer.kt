@@ -19,6 +19,8 @@ class ThunderAudioPlayer(private val context: Context) {
     @Volatile private var worker: Thread? = null
     @Volatile private var dsp: ThunderPcmDsp? = null
     @Volatile private var track: AudioTrack? = null
+    private val savedBandGainsDb = FloatArray(16)
+    @Volatile private var savedPreampDb = 0f
 
     @Synchronized
     fun play(uri: Uri, onStatus: (String) -> Unit = {}) {
@@ -81,7 +83,12 @@ class ThunderAudioPlayer(private val context: Context) {
                             }
                             require(pcmEncoding == AudioFormat.ENCODING_PCM_16BIT ||
                                 pcmEncoding == AudioFormat.ENCODING_PCM_FLOAT) { "या PCM फॉरमॅटला अजून सपोर्ट नाही." }
-                            dsp = ThunderPcmDsp(channels, sampleRate)
+                            val newDsp = ThunderPcmDsp(channels, sampleRate)
+                            synchronized(this@ThunderAudioPlayer) {
+                                newDsp.setPreampDb(savedPreampDb)
+                                savedBandGainsDb.forEachIndexed { index, gain -> newDsp.setBandGainDb(index, gain) }
+                                dsp = newDsp
+                            }
                             val channelMask = if (channels == 1) AudioFormat.CHANNEL_OUT_MONO else AudioFormat.CHANNEL_OUT_STEREO
                             val minBytes = AudioTrack.getMinBufferSize(sampleRate, channelMask, AudioFormat.ENCODING_PCM_16BIT)
                             require(minBytes > 0) { "फोनचा ऑडिओ आउटपुट सुरू करता आला नाही." }
@@ -153,12 +160,19 @@ class ThunderAudioPlayer(private val context: Context) {
         }
     }
 
+    @Synchronized
     fun setBandGainDb(band: Int, gainDb: Int) {
-        dsp?.setBandGainDb(band, gainDb.toFloat())
+        if (band !in savedBandGainsDb.indices) return
+        val gain = gainDb.coerceIn(-15, 15).toFloat()
+        savedBandGainsDb[band] = gain
+        dsp?.setBandGainDb(band, gain)
     }
 
+    @Synchronized
     fun setPreampDb(gainDb: Int) {
-        dsp?.setPreampDb(gainDb.toFloat())
+        val gain = gainDb.coerceIn(-15, 15).toFloat()
+        savedPreampDb = gain
+        dsp?.setPreampDb(gain)
     }
 
     @Synchronized
