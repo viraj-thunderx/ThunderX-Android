@@ -88,16 +88,30 @@ class ThunderPcmDsp(
             val base = frame * channelCount
             var framePeak = 0f
             for (channel in 0 until channelCount) {
-                var sample = buffer[base + channel] * preamp
+                val sampleIndex = base + channel
+                var sample = buffer[sampleIndex]
+                if (!sample.isFinite()) {
+                    sample = 0f
+                    for (band in states.indices) {
+                        states[band][channel].z1 = 0f
+                        states[band][channel].z2 = 0f
+                    }
+                }
+                sample *= preamp
                 for (band in coefficients.indices) {
                     val c = coefficients[band]
                     val s = states[band][channel]
                     val output = c.b0 * sample + s.z1
                     s.z1 = c.b1 * sample - c.a1 * output + s.z2
                     s.z2 = c.b2 * sample - c.a2 * output
-                    sample = output
+                    sample = if (output.isFinite()) output else 0f
+                    if (!sample.isFinite()) {
+                        s.z1 = 0f
+                        s.z2 = 0f
+                    }
                 }
-                buffer[base + channel] = sample
+                if (!sample.isFinite()) sample = 0f
+                buffer[sampleIndex] = sample
                 framePeak = maxOf(framePeak, abs(sample))
             }
 
