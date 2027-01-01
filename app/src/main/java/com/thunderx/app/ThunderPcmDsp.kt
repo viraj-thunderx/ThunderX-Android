@@ -102,12 +102,14 @@ class ThunderPcmDsp(
                     val c = coefficients[band]
                     val s = states[band][channel]
                     val output = c.b0 * sample + s.z1
-                    s.z1 = c.b1 * sample - c.a1 * output + s.z2
-                    s.z2 = c.b2 * sample - c.a2 * output
-                    sample = if (output.isFinite()) output else 0f
-                    if (!sample.isFinite()) {
+                    if (output.isFinite()) {
+                        s.z1 = c.b1 * sample - c.a1 * output + s.z2
+                        s.z2 = c.b2 * sample - c.a2 * output
+                        sample = output
+                    } else {
                         s.z1 = 0f
                         s.z2 = 0f
+                        sample = 0f
                     }
                 }
                 if (!sample.isFinite()) sample = 0f
