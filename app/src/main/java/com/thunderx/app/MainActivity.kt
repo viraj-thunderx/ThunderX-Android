@@ -40,13 +40,13 @@ class MainActivity : Activity() {
         addText(root, "16-Band Equalizer", 22f, white, true)
 
         val eqAvailable = systemEq.open()
-        val statusMessage = if (eqAvailable) "Android system EQ connected • ${systemEq.bandCount()} device bands" else "System EQ unavailable on this device • controls are preview only"
+        val statusMessage = if (eqAvailable) "Android EQ effect opened • ${systemEq.bandCount()} device bands • audio routing not yet verified" else "Android system EQ unavailable • sliders are preview only"
         val status = addText(root, statusMessage, 12f, muted, false)
         status.setPadding(0, 4, 0, 18)
 
-        addToggle(root, "Master", true)
-        addToggle(root, "One-tap Bypass", false)
-        addSlider(root, "Preamp", "-15 dB", "+15 dB", 15)
+        addToggle(root, "Master control (setup pending)", true)
+        addToggle(root, "One-tap Bypass (setup pending)", false)
+        addSlider(root, "Preamp (DSP setup pending)", "-15 dB", "+15 dB", 15)
 
         val bands = listOf(
             "25 Hz", "40 Hz", "63 Hz", "100 Hz",
@@ -61,7 +61,7 @@ class MainActivity : Activity() {
             }
         }
 
-        addText(root, "टीप: हे नियंत्रण सध्या स्क्रीनवर मूल्य दाखवतात. प्रत्यक्ष संगीतावर EQ लागू करण्यासाठी पुढे DSP ऑडिओ इंजिन जोडून चाचणी करावी लागेल.", 13f, muted, false)
+        addText(root, "टीप: EQ स्लायडर Android च्या उपलब्ध बँडशी जोडण्याचा प्रयत्न करतात; सर्व संगीतावर परिणाम होतो याची खात्री नाही. Master, Bypass आणि Preamp अजून कार्यरत DSP नियंत्रण नाहीत. प्रत्यक्ष फोनवर ऑडिओ चाचणी आवश्यक आहे.", 13f, muted, false)
     }
 
     override fun onDestroy() {
