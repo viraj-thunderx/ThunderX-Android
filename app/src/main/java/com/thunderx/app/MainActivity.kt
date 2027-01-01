@@ -17,6 +17,7 @@ class MainActivity : Activity() {
     private val accent = Color.rgb(80, 190, 255)
     private val white = Color.WHITE
     private val muted = Color.rgb(170, 184, 202)
+    private val systemEq = SystemEqualizerController()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -38,7 +39,9 @@ class MainActivity : Activity() {
         addText(root, "ADVANCED AUDIO CONTROL", 12f, muted, true)
         addText(root, "16-Band Equalizer", 22f, white, true)
 
-        val status = addText(root, "Control panel preview • Audio engine not connected yet", 12f, muted, false)
+        val eqAvailable = systemEq.open()
+        val statusMessage = if (eqAvailable) "Android system EQ connected • ${systemEq.bandCount()} device bands" else "System EQ unavailable on this device • controls are preview only"
+        val status = addText(root, statusMessage, 12f, muted, false)
         status.setPadding(0, 4, 0, 18)
 
         addToggle(root, "Master", true)
@@ -51,9 +54,19 @@ class MainActivity : Activity() {
             "1 kHz", "1.6 kHz", "2.5 kHz", "4 kHz",
             "6.3 kHz", "10 kHz", "12.5 kHz", "16 kHz"
         )
-        bands.forEach { addSlider(root, it, "-15 dB", "+15 dB", 15) }
+        val frequencies = intArrayOf(25, 40, 63, 100, 160, 250, 400, 630, 1000, 1600, 2500, 4000, 6300, 10000, 12500, 16000)
+        bands.forEachIndexed { index, band ->
+            addSlider(root, band, "-15 dB", "+15 dB", 15) { gain ->
+                systemEq.setGainForFrequency(frequencies[index], gain)
+            }
+        }
 
         addText(root, "टीप: हे नियंत्रण सध्या स्क्रीनवर मूल्य दाखवतात. प्रत्यक्ष संगीतावर EQ लागू करण्यासाठी पुढे DSP ऑडिओ इंजिन जोडून चाचणी करावी लागेल.", 13f, muted, false)
+    }
+
+    override fun onDestroy() {
+        systemEq.close()
+        super.onDestroy()
     }
 
     private fun addToggle(root: LinearLayout, label: String, checked: Boolean) {
@@ -79,7 +92,7 @@ class MainActivity : Activity() {
         root.addView(row, lp)
     }
 
-    private fun addSlider(root: LinearLayout, label: String, low: String, high: String, initial: Int) {
+    private fun addSlider(root: LinearLayout, label: String, low: String, high: String, initial: Int, onGainChanged: ((Int) -> Unit)? = null) {
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(14, 8, 14, 8)
@@ -108,7 +121,9 @@ class MainActivity : Activity() {
         }
         seek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(bar: SeekBar?, progress: Int, fromUser: Boolean) {
-                value.text = "${progress - 15} dB"
+                val gain = progress - 15
+                value.text = "$gain dB"
+                onGainChanged?.invoke(gain)
             }
             override fun onStartTrackingTouch(bar: SeekBar?) {}
             override fun onStopTrackingTouch(bar: SeekBar?) {}
