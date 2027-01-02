@@ -121,7 +121,15 @@ class ThunderAudioPlayer(private val context: Context) {
                                 try { audioTrack?.pause() } catch (_: Throwable) {}
                                 break
                             }
-                            audioTrack!!.play()
+                            val started = synchronized(this@ThunderAudioPlayer) {
+                                if (session.cancelled.get()) {
+                                    false
+                                } else {
+                                    audioTrack!!.play()
+                                    true
+                                }
+                            }
+                            if (!started) break
                             if (activeSession === session && !session.cancelled.get()) {
                                 onStatus("Thunder X प्लेयर सुरू आहे")
                             }
