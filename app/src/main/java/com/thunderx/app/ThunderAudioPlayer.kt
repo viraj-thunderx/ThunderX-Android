@@ -96,9 +96,8 @@ class ThunderAudioPlayer(private val context: Context) {
                             require(pcmEncoding == AudioFormat.ENCODING_PCM_16BIT ||
                                 pcmEncoding == AudioFormat.ENCODING_PCM_FLOAT) { "या PCM फॉरमॅटला अजून सपोर्ट नाही." }
                             if (session.cancelled.get()) break
-                            val newDsp: ThunderPcmProcessor
-                            synchronized(this@ThunderAudioPlayer) {
-                                newDsp = if (useParametricEq64) {
+                            val newDsp = synchronized(this@ThunderAudioPlayer) {
+                                val processor: ThunderPcmProcessor = if (useParametricEq64) {
                                     ThunderParametricEq64(channels, sampleRate).also { engine ->
                                         engine.setPreampDb(savedPreampDb)
                                         savedParametricGainsDb.forEachIndexed { index, gain ->
@@ -119,7 +118,8 @@ class ThunderAudioPlayer(private val context: Context) {
                                         }
                                     }
                                 }
-                                session.dsp = newDsp
+                                session.dsp = processor
+                                processor
                             }
                             // A decoder may report a changed output format more than once.
                             // Release the previous track before creating its replacement.
