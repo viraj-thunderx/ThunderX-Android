@@ -16,7 +16,9 @@ class ThunderParametricEq64Test {
         assertEquals(64, frequencies.size)
         assertEquals(20, frequencies.first())
         assertTrue(frequencies.last() <= 20_000)
-        assertTrue(frequencies.zipWithNext().all { (a, b) -> b > a })
+        for (index in 1 until frequencies.size) {
+            assertTrue(frequencies[index] > frequencies[index - 1])
+        }
     }
 
     @Test
