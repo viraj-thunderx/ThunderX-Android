@@ -28,6 +28,9 @@ jobs:
         with:
           gradle-version: '8.9'
 
+      - name: Run PCM DSP unit tests
+        run: gradle :app:testDebugUnitTest
+
       - name: Build debug APK
         run: gradle :app:assembleDebug
 
