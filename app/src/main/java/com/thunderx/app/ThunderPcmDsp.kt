@@ -47,13 +47,13 @@ class ThunderPcmDsp(
 
     @Synchronized
     fun setPreampDb(value: Float) {
-        preampDb = value.coerceIn(MIN_GAIN_DB, MAX_GAIN_DB)
+        preampDb = (if (value.isFinite()) value else 0f).coerceIn(MIN_GAIN_DB, MAX_GAIN_DB)
     }
 
     @Synchronized
     fun setBandGainDb(band: Int, value: Float) {
         require(band in CENTER_FREQUENCIES_HZ.indices)
-        val gain = value.coerceIn(MIN_GAIN_DB, MAX_GAIN_DB)
+        val gain = (if (value.isFinite()) value else 0f).coerceIn(MIN_GAIN_DB, MAX_GAIN_DB)
         gainsDb[band] = gain
         coefficients[band] = peakingCoefficients(CENTER_FREQUENCIES_HZ[band], gain)
     }
