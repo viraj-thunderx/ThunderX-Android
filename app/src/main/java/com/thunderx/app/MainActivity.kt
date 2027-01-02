@@ -100,6 +100,10 @@ class MainActivity : Activity() {
         addButton(root, "EQ Reset — Preamp आणि सर्व बँड 0 dB") {
             preampSlider.progress = 15
             bandSliders.forEach { it.progress = 15 }
+            val editor = preferences.edit().putInt(KEY_PREAMP_DB, 0)
+            bandSliders.indices.forEach { editor.putInt(bandKey(it), 0) }
+            editor.apply()
+            audioPlayer.resetEq()
         }
 
         addText(root, "टीप: निवडलेल्या फाइलचा आवाज Thunder X च्या PCM प्लेयरमधून DSP करून वाजवला जातो. Spotify किंवा इतर ॲप्सचा आवाज यातून बदलत नाही. फोनवर प्रत्यक्ष चाचणी बाकी आहे. Master Control आणि One-tap Bypass हे निवडलेल्या फाइलच्या DSP प्रक्रियेला नियंत्रित करतात.", 13f, muted, false)
