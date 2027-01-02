@@ -2,7 +2,6 @@ package com.thunderx.app
 
 import kotlin.math.abs
 import kotlin.math.pow
-import kotlin.math.sqrt
 
 /**
  * In-app PCM DSP core.
@@ -11,9 +10,9 @@ import kotlin.math.sqrt
  * It does not capture or modify audio from other apps.
  */
 class ThunderPcmDsp(
-    private val channelCount: Int = 2,
+    override val channelCount: Int = 2,
     private val sampleRate: Int = 44_100
-) {
+) : ThunderPcmProcessor {
     companion object {
         val CENTER_FREQUENCIES_HZ = intArrayOf(
             25, 40, 63, 100, 160, 250, 400, 630,
@@ -47,20 +46,20 @@ class ThunderPcmDsp(
     }
 
     @Synchronized
-    fun setPreampDb(value: Float) {
-        preampDb = value.coerceIn(MIN_GAIN_DB, MAX_GAIN_DB)
+    override fun setPreampDb(value: Float) {
+        preampDb = (if (value.isFinite()) value else 0f).coerceIn(MIN_GAIN_DB, MAX_GAIN_DB)
     }
 
     @Synchronized
     fun setBandGainDb(band: Int, value: Float) {
         require(band in CENTER_FREQUENCIES_HZ.indices)
-        val gain = value.coerceIn(MIN_GAIN_DB, MAX_GAIN_DB)
+        val gain = (if (value.isFinite()) value else 0f).coerceIn(MIN_GAIN_DB, MAX_GAIN_DB)
         gainsDb[band] = gain
         coefficients[band] = peakingCoefficients(CENTER_FREQUENCIES_HZ[band], gain)
     }
 
     @Synchronized
-    fun reset() {
+    override fun reset() {
         preampDb = 0f
         for (i in gainsDb.indices) {
             gainsDb[i] = 0f
@@ -78,10 +77,9 @@ class ThunderPcmDsp(
      * Input/output should normally be normalized to [-1.0, 1.0].
      */
     @Synchronized
-    fun process(buffer: FloatArray, frameCount: Int = buffer.size / channelCount) {
+    override fun process(buffer: FloatArray, frameCount: Int) {
         require(frameCount >= 0 && frameCount * channelCount <= buffer.size)
         val preamp = 10.0.pow((preampDb / 20.0).toDouble()).toFloat()
-        val attack = 0.08f
         val release = 0.0025f
 
         for (frame in 0 until frameCount) {
@@ -118,8 +116,13 @@ class ThunderPcmDsp(
             }
 
             val targetGain = if (framePeak > LIMITER_CEILING) LIMITER_CEILING / framePeak else 1f
-            val smoothing = if (targetGain < limiterGain) attack else release
-            limiterGain += (targetGain - limiterGain) * smoothing
+            // Reduce gain immediately on peaks; smooth only the recovery.
+            // This avoids relying on hard clipping during the attack phase.
+            if (targetGain < limiterGain) {
+                limiterGain = targetGain
+            } else {
+                limiterGain += (targetGain - limiterGain) * release
+            }
             for (channel in 0 until channelCount) {
                 buffer[base + channel] = (buffer[base + channel] * limiterGain)
                     .coerceIn(-LIMITER_CEILING, LIMITER_CEILING)

@@ -2,9 +2,9 @@ name: Thunder X Android Build
 
 on:
   push:
-    branches: [main]
+    branches: [main, feature/eq-reset-settings]
   pull_request:
-    branches: [main]
+    branches: [main, feature/master-bypass-controls]
   workflow_dispatch:
 
 permissions:

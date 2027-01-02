@@ -21,12 +21,26 @@ class MainActivity : Activity() {
     private val muted = Color.rgb(170, 184, 202)
     private lateinit var audioPlayer: ThunderAudioPlayer
     private lateinit var playbackStatus: TextView
+    private lateinit var preferences: android.content.SharedPreferences
     private var masterEnabled = true
     private var bypassEnabled = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        preferences = getSharedPreferences(PREFERENCES_NAME, MODE_PRIVATE)
         audioPlayer = ThunderAudioPlayer(this)
+
+        masterEnabled = preferences.getBoolean(KEY_MASTER_ENABLED, true)
+        bypassEnabled = preferences.getBoolean(KEY_BYPASS_ENABLED, false)
+        audioPlayer.setDspEnabled(masterEnabled && !bypassEnabled)
+
+        val savedPreamp = preferences.getInt(KEY_PREAMP_DB, 0).coerceIn(-15, 15)
+        audioPlayer.setPreampDb(savedPreamp)
+        val savedBands = IntArray(16) { index ->
+            preferences.getInt(bandKey(index), 0).coerceIn(-15, 15).also {
+                audioPlayer.setBandGainDb(index, it)
+            }
+        }
 
         val scroll = ScrollView(this).apply { setBackgroundColor(bg) }
         val root = LinearLayout(this).apply {
@@ -52,15 +66,21 @@ class MainActivity : Activity() {
         addText(root, "16-Band Equalizer", 22f, white, true)
         addText(root, "In-app PCM DSP सक्रिय • फोनचा global/system EQ बदललेला नाही", 12f, muted, false)
 
-        addToggle(root, "Master Control", true) { enabled ->
+        addToggle(root, "Master Control", masterEnabled) { enabled ->
             masterEnabled = enabled
+            preferences.edit().putBoolean(KEY_MASTER_ENABLED, enabled).apply()
             audioPlayer.setDspEnabled(masterEnabled && !bypassEnabled)
         }
-        addToggle(root, "One-tap Bypass", false) { enabled ->
+        addToggle(root, "One-tap Bypass", bypassEnabled) { enabled ->
             bypassEnabled = enabled
+            preferences.edit().putBoolean(KEY_BYPASS_ENABLED, enabled).apply()
             audioPlayer.setDspEnabled(masterEnabled && !bypassEnabled)
         }
-        addSlider(root, "Preamp (in-app player)", "-15 dB", "+15 dB", 15) { gain ->
+
+        val preampSlider = addSlider(
+            root, "Preamp (in-app player)", "-15 dB", "+15 dB", savedPreamp + 15
+        ) { gain ->
+            preferences.edit().putInt(KEY_PREAMP_DB, gain).apply()
             audioPlayer.setPreampDb(gain)
         }
 
@@ -70,10 +90,20 @@ class MainActivity : Activity() {
             "1 kHz", "1.6 kHz", "2.5 kHz", "4 kHz",
             "6.3 kHz", "10 kHz", "12.5 kHz", "16 kHz"
         )
-        bands.forEachIndexed { index, band ->
-            addSlider(root, band, "-15 dB", "+15 dB", 15) { gain ->
+        val bandSliders = bands.mapIndexed { index, band ->
+            addSlider(root, band, "-15 dB", "+15 dB", savedBands[index] + 15) { gain ->
+                preferences.edit().putInt(bandKey(index), gain).apply()
                 audioPlayer.setBandGainDb(index, gain)
             }
+        }
+
+        addButton(root, "EQ Reset — Preamp आणि सर्व बँड 0 dB") {
+            preampSlider.progress = 15
+            bandSliders.forEach { it.progress = 15 }
+            val editor = preferences.edit().putInt(KEY_PREAMP_DB, 0)
+            bandSliders.indices.forEach { editor.putInt(bandKey(it), 0) }
+            editor.apply()
+            audioPlayer.resetEq()
         }
 
         addText(root, "टीप: निवडलेल्या फाइलचा आवाज Thunder X च्या PCM प्लेयरमधून DSP करून वाजवला जातो. Spotify किंवा इतर ॲप्सचा आवाज यातून बदलत नाही. फोनवर प्रत्यक्ष चाचणी बाकी आहे. Master Control आणि One-tap Bypass हे निवडलेल्या फाइलच्या DSP प्रक्रियेला नियंत्रित करतात.", 13f, muted, false)
@@ -138,7 +168,14 @@ class MainActivity : Activity() {
         root.addView(row, lp)
     }
 
-    private fun addSlider(root: LinearLayout, label: String, low: String, high: String, initial: Int, onGainChanged: ((Int) -> Unit)? = null) {
+    private fun addSlider(
+        root: LinearLayout,
+        label: String,
+        low: String,
+        high: String,
+        initial: Int,
+        onGainChanged: ((Int) -> Unit)? = null
+    ): SeekBar {
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(14, 8, 14, 8)
@@ -161,7 +198,7 @@ class MainActivity : Activity() {
         card.addView(line)
         val seek = SeekBar(this).apply {
             max = 30
-            progress = initial
+            progress = initial.coerceIn(0, 30)
             progressTintList = android.content.res.ColorStateList.valueOf(accent)
             thumbTintList = android.content.res.ColorStateList.valueOf(accent)
         }
@@ -174,6 +211,7 @@ class MainActivity : Activity() {
             override fun onStartTrackingTouch(bar: SeekBar?) {}
             override fun onStopTrackingTouch(bar: SeekBar?) {}
         })
+        value.text = "${seek.progress - 15} dB"
         card.addView(seek)
         val range = TextView(this).apply {
             text = "$low                                      $high"
@@ -184,7 +222,10 @@ class MainActivity : Activity() {
         val lp = matchWrap()
         lp.bottomMargin = 8
         root.addView(card, lp)
+        return seek
     }
+
+    private fun bandKey(index: Int) = "eq_band_$index"
 
     private fun addText(root: LinearLayout, value: String, size: Float, color: Int, bold: Boolean): TextView {
         val view = TextView(this).apply {
@@ -207,5 +248,9 @@ class MainActivity : Activity() {
     companion object {
         private const val WRAP_CONTENT = ViewGroup.LayoutParams.WRAP_CONTENT
         private const val PICK_AUDIO_REQUEST = 4107
+        private const val PREFERENCES_NAME = "thunder_x_audio_settings"
+        private const val KEY_MASTER_ENABLED = "master_enabled"
+        private const val KEY_BYPASS_ENABLED = "bypass_enabled"
+        private const val KEY_PREAMP_DB = "preamp_db"
     }
 }

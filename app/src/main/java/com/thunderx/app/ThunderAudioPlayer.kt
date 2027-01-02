@@ -18,13 +18,17 @@ import kotlin.concurrent.thread
 class ThunderAudioPlayer(private val context: Context) {
     private class PlaybackSession {
         val cancelled = AtomicBoolean(false)
-        @Volatile var dsp: ThunderPcmDsp? = null
+        @Volatile var dsp: ThunderPcmProcessor? = null
         @Volatile var track: AudioTrack? = null
         @Volatile var worker: Thread? = null
     }
 
     @Volatile private var activeSession: PlaybackSession? = null
     private val savedBandGainsDb = FloatArray(16)
+    private val savedParametricGainsDb = FloatArray(ThunderParametricEq64.BAND_COUNT)
+    private val savedParametricFrequenciesHz = IntArray(ThunderParametricEq64.BAND_COUNT)
+    private val savedParametricQ = FloatArray(ThunderParametricEq64.BAND_COUNT) { 1f }
+    private var useParametricEq64 = false
     private var savedPreampDb = 0f
     @Volatile private var dspEnabled = true
 
@@ -92,12 +96,42 @@ class ThunderAudioPlayer(private val context: Context) {
                             require(pcmEncoding == AudioFormat.ENCODING_PCM_16BIT ||
                                 pcmEncoding == AudioFormat.ENCODING_PCM_FLOAT) { "या PCM फॉरमॅटला अजून सपोर्ट नाही." }
                             if (session.cancelled.get()) break
-                            val newDsp = ThunderPcmDsp(channels, sampleRate)
-                            synchronized(this@ThunderAudioPlayer) {
-                                newDsp.setPreampDb(savedPreampDb)
-                                savedBandGainsDb.forEachIndexed { index, gain -> newDsp.setBandGainDb(index, gain) }
-                                session.dsp = newDsp
+                            val newDsp = synchronized(this@ThunderAudioPlayer) {
+                                val processor: ThunderPcmProcessor = if (useParametricEq64) {
+                                    ThunderParametricEq64(channels, sampleRate).also { engine ->
+                                        engine.setPreampDb(savedPreampDb)
+                                        savedParametricGainsDb.forEachIndexed { index, gain ->
+                                            engine.setBandGainDb(index, gain)
+                                        }
+                                        savedParametricFrequenciesHz.forEachIndexed { index, frequency ->
+                                            if (frequency > 0) engine.setBandFrequencyHz(index, frequency)
+                                        }
+                                        savedParametricQ.forEachIndexed { index, q ->
+                                            engine.setBandQ(index, q)
+                                        }
+                                    }
+                                } else {
+                                    ThunderPcmDsp(channels, sampleRate).also { engine ->
+                                        engine.setPreampDb(savedPreampDb)
+                                        savedBandGainsDb.forEachIndexed { index, gain ->
+                                            engine.setBandGainDb(index, gain)
+                                        }
+                                    }
+                                }
+                                session.dsp = processor
+                                processor
                             }
+                            // A decoder may report a changed output format more than once.
+                            // Release the previous track before creating its replacement.
+                            audioTrack?.let { previousTrack ->
+                                try { previousTrack.pause() } catch (_: Throwable) {}
+                                try { previousTrack.flush() } catch (_: Throwable) {}
+                                try { previousTrack.stop() } catch (_: Throwable) {}
+                                try { previousTrack.release() } catch (_: Throwable) {}
+                            }
+                            audioTrack = null
+                            session.track = null
+
                             val channelMask = if (channels == 1) AudioFormat.CHANNEL_OUT_MONO else AudioFormat.CHANNEL_OUT_STEREO
                             val minBytes = AudioTrack.getMinBufferSize(sampleRate, channelMask, AudioFormat.ENCODING_PCM_16BIT)
                             require(minBytes > 0) { "फोनचा ऑडिओ आउटपुट सुरू करता आला नाही." }
@@ -206,6 +240,36 @@ class ThunderAudioPlayer(private val context: Context) {
         dspEnabled = enabled
     }
 
+    /** Selects the engine for the next playback session; current playback is unchanged. */
+    @Synchronized
+    fun setParametricEq64Enabled(enabled: Boolean) {
+        useParametricEq64 = enabled
+    }
+
+    @Synchronized
+    fun setParametricBandGainDb(band: Int, gainDb: Int) {
+        if (band !in savedParametricGainsDb.indices) return
+        val gain = gainDb.coerceIn(-15, 15).toFloat()
+        savedParametricGainsDb[band] = gain
+        (activeSession?.dsp as? ThunderParametricEq64)?.setBandGainDb(band, gain)
+    }
+
+    @Synchronized
+    fun setParametricBandFrequencyHz(band: Int, frequencyHz: Int) {
+        if (band !in savedParametricFrequenciesHz.indices) return
+        val frequency = frequencyHz.coerceAtLeast(20)
+        savedParametricFrequenciesHz[band] = frequency
+        (activeSession?.dsp as? ThunderParametricEq64)?.setBandFrequencyHz(band, frequency)
+    }
+
+    @Synchronized
+    fun setParametricBandQ(band: Int, q: Float) {
+        if (band !in savedParametricQ.indices) return
+        val safeQ = if (q.isFinite()) q.coerceIn(0.1f, 10f) else 1f
+        savedParametricQ[band] = safeQ
+        (activeSession?.dsp as? ThunderParametricEq64)?.setBandQ(band, safeQ)
+    }
+
     @Synchronized
     fun setBandGainDb(band: Int, gainDb: Int) {
         if (band !in savedBandGainsDb.indices) return
@@ -219,6 +283,16 @@ class ThunderAudioPlayer(private val context: Context) {
         val gain = gainDb.coerceIn(-15, 15).toFloat()
         savedPreampDb = gain
         activeSession?.dsp?.setPreampDb(gain)
+    }
+
+    @Synchronized
+    fun resetEq() {
+        savedPreampDb = 0f
+        savedBandGainsDb.fill(0f)
+        savedParametricGainsDb.fill(0f)
+        savedParametricFrequenciesHz.fill(0)
+        savedParametricQ.fill(1f)
+        activeSession?.dsp?.reset()
     }
 
     @Synchronized
