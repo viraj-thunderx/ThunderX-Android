@@ -12,7 +12,7 @@ import kotlin.math.pow
  * engines in series unless that is an explicitly designed audio mode.
  */
 class ThunderParametricEq64(
-    private val channelCount: Int = 2,
+    override val channelCount: Int = 2,
     private val sampleRate: Int = 44_100
 ) : ThunderPcmProcessor {
     companion object {
