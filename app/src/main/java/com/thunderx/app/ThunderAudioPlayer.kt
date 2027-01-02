@@ -233,6 +233,13 @@ class ThunderAudioPlayer(private val context: Context) {
     }
 
     @Synchronized
+    fun resetEq() {
+        savedPreampDb = 0f
+        savedBandGainsDb.fill(0f)
+        activeSession?.dsp?.reset()
+    }
+
+    @Synchronized
     fun stop() {
         val session = activeSession ?: return
         session.cancelled.set(true)
