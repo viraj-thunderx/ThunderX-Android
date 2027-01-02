@@ -50,6 +50,23 @@ class ThunderPcmDspTest {
     }
 
     @Test
+    fun infiniteGainSettingsAreTreatedAsNeutral() {
+        val guarded = ThunderPcmDsp(channelCount = 1, sampleRate = 44_100)
+        val neutral = ThunderPcmDsp(channelCount = 1, sampleRate = 44_100)
+        guarded.setPreampDb(Float.POSITIVE_INFINITY)
+        guarded.setBandGainDb(5, Float.NEGATIVE_INFINITY)
+        val guardedPcm = floatArrayOf(0.2f, -0.3f, 0.1f, 0.4f)
+        val neutralPcm = guardedPcm.copyOf()
+
+        guarded.process(guardedPcm)
+        neutral.process(neutralPcm)
+
+        guardedPcm.indices.forEach {
+            assertEquals(neutralPcm[it], guardedPcm[it], 0.000001f)
+        }
+    }
+
+    @Test
     fun limiterKeepsOutputInsideCeiling() {
         val dsp = ThunderPcmDsp(channelCount = 2, sampleRate = 48_000)
         dsp.setPreampDb(15f)
@@ -143,7 +160,6 @@ class ThunderPcmDspTest {
         a.indices.forEach { assertEquals(b[it], a[it], 0.000001f) }
     }
 
-
     @Test
     fun sampleRateBelowSupportedMinimumIsRejected() {
         var rejected = false
@@ -167,7 +183,6 @@ class ThunderPcmDspTest {
         assertTrue(rejected)
     }
 
-
     @Test
     fun limiterAttacksImmediatelyAndReleasesGradually() {
         val dsp = ThunderPcmDsp(channelCount = 1, sampleRate = 48_000)
@@ -181,5 +196,4 @@ class ThunderPcmDspTest {
         assertTrue(pcm[2] > pcm[1])
         assertTrue(pcm.all { it.isFinite() && kotlin.math.abs(it) <= 0.98f })
     }
-
 }
