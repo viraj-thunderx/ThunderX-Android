@@ -2,7 +2,6 @@ package com.thunderx.app
 
 import kotlin.math.abs
 import kotlin.math.pow
-import kotlin.math.sqrt
 
 /**
  * In-app PCM DSP core.
@@ -81,7 +80,6 @@ class ThunderPcmDsp(
     fun process(buffer: FloatArray, frameCount: Int = buffer.size / channelCount) {
         require(frameCount >= 0 && frameCount * channelCount <= buffer.size)
         val preamp = 10.0.pow((preampDb / 20.0).toDouble()).toFloat()
-        val attack = 0.08f
         val release = 0.0025f
 
         for (frame in 0 until frameCount) {
@@ -118,8 +116,13 @@ class ThunderPcmDsp(
             }
 
             val targetGain = if (framePeak > LIMITER_CEILING) LIMITER_CEILING / framePeak else 1f
-            val smoothing = if (targetGain < limiterGain) attack else release
-            limiterGain += (targetGain - limiterGain) * smoothing
+            // Reduce gain immediately on peaks; smooth only the recovery.
+            // This avoids relying on hard clipping during the attack phase.
+            if (targetGain < limiterGain) {
+                limiterGain = targetGain
+            } else {
+                limiterGain += (targetGain - limiterGain) * release
+            }
             for (channel in 0 until channelCount) {
                 buffer[base + channel] = (buffer[base + channel] * limiterGain)
                     .coerceIn(-LIMITER_CEILING, LIMITER_CEILING)
