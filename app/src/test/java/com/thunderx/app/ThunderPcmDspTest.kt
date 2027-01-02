@@ -78,4 +78,52 @@ class ThunderPcmDspTest {
         }
         assertFalse(!rejected)
     }
+
+    @Test
+    fun stereoChannelsKeepIndependentFilterState() {
+        val dsp = ThunderPcmDsp(channelCount = 2, sampleRate = 48_000)
+        dsp.setBandGainDb(8, 12f)
+        val pcm = FloatArray(512)
+        pcm[0] = 0.5f
+
+        dsp.process(pcm)
+
+        assertTrue(pcm.filterIndexed { index, _ -> index % 2 == 1 }.all { it == 0f })
+        assertTrue(pcm.filterIndexed { index, _ -> index % 2 == 0 }.any { kotlin.math.abs(it) > 0.0001f })
+    }
+
+    @Test
+    fun positiveGainInputsAreClampedToPlus15Db() {
+        val clamped = ThunderPcmDsp(channelCount = 1, sampleRate = 48_000)
+        val maximum = ThunderPcmDsp(channelCount = 1, sampleRate = 48_000)
+        clamped.setPreampDb(100f)
+        maximum.setPreampDb(15f)
+        clamped.setBandGainDb(8, 100f)
+        maximum.setBandGainDb(8, 15f)
+        val a = FloatArray(256) { if (it == 0) 0.1f else 0f }
+        val b = a.copyOf()
+
+        clamped.process(a)
+        maximum.process(b)
+
+        a.indices.forEach { assertEquals(b[it], a[it], 0.000001f) }
+    }
+
+    @Test
+    fun negativeGainInputsAreClampedToMinus15Db() {
+        val clamped = ThunderPcmDsp(channelCount = 1, sampleRate = 48_000)
+        val minimum = ThunderPcmDsp(channelCount = 1, sampleRate = 48_000)
+        clamped.setPreampDb(-100f)
+        minimum.setPreampDb(-15f)
+        clamped.setBandGainDb(8, -100f)
+        minimum.setBandGainDb(8, -15f)
+        val a = FloatArray(256) { if (it == 0) 0.1f else 0f }
+        val b = a.copyOf()
+
+        clamped.process(a)
+        minimum.process(b)
+
+        a.indices.forEach { assertEquals(b[it], a[it], 0.000001f) }
+    }
+
 }
