@@ -126,4 +126,28 @@ class ThunderPcmDspTest {
         a.indices.forEach { assertEquals(b[it], a[it], 0.000001f) }
     }
 
+
+    @Test
+    fun sampleRateBelowSupportedMinimumIsRejected() {
+        var rejected = false
+        try {
+            ThunderPcmDsp(channelCount = 1, sampleRate = 7_999)
+        } catch (_: IllegalArgumentException) {
+            rejected = true
+        }
+        assertTrue(rejected)
+    }
+
+    @Test
+    fun frameCountLargerThanBufferIsRejected() {
+        val dsp = ThunderPcmDsp(channelCount = 2, sampleRate = 48_000)
+        var rejected = false
+        try {
+            dsp.process(floatArrayOf(0.1f, -0.1f), frameCount = 2)
+        } catch (_: IllegalArgumentException) {
+            rejected = true
+        }
+        assertTrue(rejected)
+    }
+
 }
