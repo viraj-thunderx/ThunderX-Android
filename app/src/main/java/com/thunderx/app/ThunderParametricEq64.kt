@@ -14,7 +14,7 @@ import kotlin.math.pow
 class ThunderParametricEq64(
     private val channelCount: Int = 2,
     private val sampleRate: Int = 44_100
-) {
+) : ThunderPcmProcessor {
     companion object {
         const val BAND_COUNT = 64
         const val MIN_GAIN_DB = -15f
@@ -81,7 +81,7 @@ class ThunderParametricEq64(
     }
 
     @Synchronized
-    fun setPreampDb(value: Float) {
+    override fun setPreampDb(value: Float) {
         preampDb = finiteOrZero(value).coerceIn(MIN_GAIN_DB, MAX_GAIN_DB)
     }
 
@@ -107,7 +107,7 @@ class ThunderParametricEq64(
     }
 
     @Synchronized
-    fun reset() {
+    override fun reset() {
         preampDb = 0f
         limiterGain = 1f
         for (band in 0 until BAND_COUNT) {
@@ -124,7 +124,7 @@ class ThunderParametricEq64(
 
     /** Processes interleaved mono/stereo float PCM in place. */
     @Synchronized
-    fun process(buffer: FloatArray, frameCount: Int = buffer.size / channelCount) {
+    override fun process(buffer: FloatArray, frameCount: Int) {
         require(frameCount >= 0 && frameCount.toLong() * channelCount <= buffer.size.toLong())
         val preamp = 10.0.pow((preampDb / 20.0).toDouble()).toFloat()
 
