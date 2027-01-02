@@ -12,7 +12,7 @@ import kotlin.math.pow
 class ThunderPcmDsp(
     private val channelCount: Int = 2,
     private val sampleRate: Int = 44_100
-) {
+) : ThunderPcmProcessor {
     companion object {
         val CENTER_FREQUENCIES_HZ = intArrayOf(
             25, 40, 63, 100, 160, 250, 400, 630,
@@ -46,7 +46,7 @@ class ThunderPcmDsp(
     }
 
     @Synchronized
-    fun setPreampDb(value: Float) {
+    override fun setPreampDb(value: Float) {
         preampDb = (if (value.isFinite()) value else 0f).coerceIn(MIN_GAIN_DB, MAX_GAIN_DB)
     }
 
@@ -59,7 +59,7 @@ class ThunderPcmDsp(
     }
 
     @Synchronized
-    fun reset() {
+    override fun reset() {
         preampDb = 0f
         for (i in gainsDb.indices) {
             gainsDb[i] = 0f
@@ -77,7 +77,7 @@ class ThunderPcmDsp(
      * Input/output should normally be normalized to [-1.0, 1.0].
      */
     @Synchronized
-    fun process(buffer: FloatArray, frameCount: Int = buffer.size / channelCount) {
+    override fun process(buffer: FloatArray, frameCount: Int) {
         require(frameCount >= 0 && frameCount * channelCount <= buffer.size)
         val preamp = 10.0.pow((preampDb / 20.0).toDouble()).toFloat()
         val release = 0.0025f
