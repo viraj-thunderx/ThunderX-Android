@@ -10,7 +10,7 @@ import kotlin.math.pow
  * It does not capture or modify audio from other apps.
  */
 class ThunderPcmDsp(
-    private val channelCount: Int = 2,
+    override val channelCount: Int = 2,
     private val sampleRate: Int = 44_100
 ) : ThunderPcmProcessor {
     companion object {
