@@ -150,7 +150,7 @@ class ThunderAudioPlayer(private val context: Context) {
                                     val pcm = ShortArray(frameCount * channels) { i ->
                                         (samples[i] * 32767f).toInt().coerceIn(-32768, 32767).toShort()
                                     }
-                                    audioTrack!!.write(pcm, 0, pcm.size, AudioTrack.WRITE_BLOCKING)
+                                    writePcm(audioTrack!!, pcm, session)
                                 } else {
                                     val sampleCount = bytes.remaining() / 4
                                     val samples = FloatArray(sampleCount) { bytes.float.coerceIn(-1f, 1f) }
@@ -159,7 +159,7 @@ class ThunderAudioPlayer(private val context: Context) {
                                     val pcm = ShortArray(frameCount * channels) { i ->
                                         (samples[i] * 32767f).toInt().coerceIn(-32768, 32767).toShort()
                                     }
-                                    audioTrack!!.write(pcm, 0, pcm.size, AudioTrack.WRITE_BLOCKING)
+                                    writePcm(audioTrack!!, pcm, session)
                                 }
                             }
                             outputDone = (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0
@@ -184,6 +184,19 @@ class ThunderAudioPlayer(private val context: Context) {
                     if (activeSession === session) activeSession = null
                 }
             }
+        }
+    }
+
+
+    private fun writePcm(track: AudioTrack, pcm: ShortArray, session: PlaybackSession) {
+        var offset = 0
+        while (offset < pcm.size && !session.cancelled.get()) {
+            val written = track.write(pcm, offset, pcm.size - offset, AudioTrack.WRITE_BLOCKING)
+            if (written <= 0) {
+                if (session.cancelled.get()) return
+                throw IllegalStateException("ऑडिओ आउटपुटमध्ये डेटा लिहिता आला नाही (code $written).")
+            }
+            offset += written
         }
     }
 
