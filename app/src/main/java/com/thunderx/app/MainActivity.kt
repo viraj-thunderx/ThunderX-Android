@@ -97,7 +97,7 @@ class MainActivity : Activity() {
             }
         }
 
-        addButton(root, "EQ Reset — सर्व बँड 0 dB") {
+        addButton(root, "EQ Reset — Preamp आणि सर्व बँड 0 dB") {
             preampSlider.progress = 15
             bandSliders.forEach { it.progress = 15 }
         }
