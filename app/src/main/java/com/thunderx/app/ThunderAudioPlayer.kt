@@ -8,6 +8,7 @@ import android.media.MediaCodec
 import android.media.MediaExtractor
 import android.net.Uri
 import java.nio.ByteOrder
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
 
 /**
@@ -15,18 +16,24 @@ import kotlin.concurrent.thread
  * then write processed PCM to AudioTrack. This does not process other apps.
  */
 class ThunderAudioPlayer(private val context: Context) {
-    @Volatile private var stopRequested = false
-    @Volatile private var worker: Thread? = null
-    @Volatile private var dsp: ThunderPcmDsp? = null
-    @Volatile private var track: AudioTrack? = null
+    private class PlaybackSession {
+        val cancelled = AtomicBoolean(false)
+        @Volatile var dsp: ThunderPcmDsp? = null
+        @Volatile var track: AudioTrack? = null
+        @Volatile var worker: Thread? = null
+    }
+
+    @Volatile private var activeSession: PlaybackSession? = null
     private val savedBandGainsDb = FloatArray(16)
-    @Volatile private var savedPreampDb = 0f
+    private var savedPreampDb = 0f
+    @Volatile private var dspEnabled = true
 
     @Synchronized
     fun play(uri: Uri, onStatus: (String) -> Unit = {}) {
         stop()
-        stopRequested = false
-        worker = thread(name = "ThunderX-Audio", start = true) {
+        val session = PlaybackSession()
+        activeSession = session
+        session.worker = thread(name = "ThunderX-Audio", start = true) {
             var extractor: MediaExtractor? = null
             var decoder: MediaCodec? = null
             var audioTrack: AudioTrack? = null
@@ -57,7 +64,7 @@ class ThunderAudioPlayer(private val context: Context) {
                 var channels = 2
                 var pcmEncoding = AudioFormat.ENCODING_PCM_16BIT
 
-                while (!outputDone && !stopRequested) {
+                while (!outputDone && !session.cancelled.get()) {
                     if (!inputDone) {
                         val inputIndex = decoder.dequeueInputBuffer(10_000)
                         if (inputIndex >= 0) {
@@ -77,17 +84,19 @@ class ThunderAudioPlayer(private val context: Context) {
                         MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
                             val format = decoder.outputFormat
                             sampleRate = format.getInteger(android.media.MediaFormat.KEY_SAMPLE_RATE)
-                            channels = format.getInteger(android.media.MediaFormat.KEY_CHANNEL_COUNT).coerceIn(1, 2)
+                            channels = format.getInteger(android.media.MediaFormat.KEY_CHANNEL_COUNT)
+                            require(channels in 1..2) { "या फाइलमध्ये mono/stereo ऑडिओच सपोर्ट आहे." }
                             if (format.containsKey(android.media.MediaFormat.KEY_PCM_ENCODING)) {
                                 pcmEncoding = format.getInteger(android.media.MediaFormat.KEY_PCM_ENCODING)
                             }
                             require(pcmEncoding == AudioFormat.ENCODING_PCM_16BIT ||
                                 pcmEncoding == AudioFormat.ENCODING_PCM_FLOAT) { "या PCM फॉरमॅटला अजून सपोर्ट नाही." }
+                            if (session.cancelled.get()) break
                             val newDsp = ThunderPcmDsp(channels, sampleRate)
                             synchronized(this@ThunderAudioPlayer) {
                                 newDsp.setPreampDb(savedPreampDb)
                                 savedBandGainsDb.forEachIndexed { index, gain -> newDsp.setBandGainDb(index, gain) }
-                                dsp = newDsp
+                                session.dsp = newDsp
                             }
                             val channelMask = if (channels == 1) AudioFormat.CHANNEL_OUT_MONO else AudioFormat.CHANNEL_OUT_STEREO
                             val minBytes = AudioTrack.getMinBufferSize(sampleRate, channelMask, AudioFormat.ENCODING_PCM_16BIT)
@@ -109,14 +118,28 @@ class ThunderAudioPlayer(private val context: Context) {
                                 .setBufferSizeInBytes(minBytes * 2)
                                 .setTransferMode(AudioTrack.MODE_STREAM)
                                 .build()
-                            track = audioTrack
-                            audioTrack!!.play()
-                            onStatus("Thunder X प्लेयर सुरू आहे")
+                            session.track = audioTrack
+                            if (session.cancelled.get()) {
+                                try { audioTrack?.pause() } catch (_: Throwable) {}
+                                break
+                            }
+                            val started = synchronized(this@ThunderAudioPlayer) {
+                                if (session.cancelled.get()) {
+                                    false
+                                } else {
+                                    audioTrack!!.play()
+                                    true
+                                }
+                            }
+                            if (!started) break
+                            if (activeSession === session && !session.cancelled.get()) {
+                                onStatus("Thunder X प्लेयर सुरू आहे")
+                            }
                         }
                         MediaCodec.INFO_TRY_AGAIN_LATER -> Unit
                         else -> if (outputIndex >= 0) {
                             val outputBuffer = decoder.getOutputBuffer(outputIndex)!!
-                            if (info.size > 0 && audioTrack != null) {
+                            if (info.size > 0 && audioTrack != null && !session.cancelled.get()) {
                                 outputBuffer.position(info.offset)
                                 outputBuffer.limit(info.offset + info.size)
                                 val bytes = outputBuffer.slice().order(ByteOrder.LITTLE_ENDIAN)
@@ -124,20 +147,20 @@ class ThunderAudioPlayer(private val context: Context) {
                                     val sampleCount = bytes.remaining() / 2
                                     val samples = FloatArray(sampleCount) { (bytes.short / 32768f).coerceIn(-1f, 1f) }
                                     val frameCount = samples.size / channels
-                                    dsp?.process(samples, frameCount)
+                                    if (dspEnabled) session.dsp?.process(samples, frameCount)
                                     val pcm = ShortArray(frameCount * channels) { i ->
                                         (samples[i] * 32767f).toInt().coerceIn(-32768, 32767).toShort()
                                     }
-                                    audioTrack!!.write(pcm, 0, pcm.size, AudioTrack.WRITE_BLOCKING)
+                                    writePcm(audioTrack!!, pcm, session)
                                 } else {
                                     val sampleCount = bytes.remaining() / 4
                                     val samples = FloatArray(sampleCount) { bytes.float.coerceIn(-1f, 1f) }
                                     val frameCount = samples.size / channels
-                                    dsp?.process(samples, frameCount)
+                                    if (dspEnabled) session.dsp?.process(samples, frameCount)
                                     val pcm = ShortArray(frameCount * channels) { i ->
                                         (samples[i] * 32767f).toInt().coerceIn(-32768, 32767).toShort()
                                     }
-                                    audioTrack!!.write(pcm, 0, pcm.size, AudioTrack.WRITE_BLOCKING)
+                                    writePcm(audioTrack!!, pcm, session)
                                 }
                             }
                             outputDone = (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0
@@ -145,19 +168,42 @@ class ThunderAudioPlayer(private val context: Context) {
                         }
                     }
                 }
-                if (!stopRequested) onStatus("प्ले पूर्ण झाले")
+                if (!session.cancelled.get() && activeSession === session) onStatus("प्ले पूर्ण झाले")
             } catch (error: Throwable) {
-                onStatus("प्लेयर त्रुटी: " + (error.message ?: "अज्ञात त्रुटी"))
+                if (!session.cancelled.get() && activeSession === session) {
+                    onStatus("प्लेयर त्रुटी: " + (error.message ?: "अज्ञात त्रुटी"))
+                }
             } finally {
                 try { audioTrack?.stop() } catch (_: Throwable) {}
                 try { audioTrack?.release() } catch (_: Throwable) {}
-                track = null
+                session.track = null
                 try { decoder?.stop() } catch (_: Throwable) {}
                 try { decoder?.release() } catch (_: Throwable) {}
                 try { extractor?.release() } catch (_: Throwable) {}
-                dsp = null
+                session.dsp = null
+                synchronized(this@ThunderAudioPlayer) {
+                    if (activeSession === session) activeSession = null
+                }
             }
         }
+    }
+
+
+    private fun writePcm(track: AudioTrack, pcm: ShortArray, session: PlaybackSession) {
+        var offset = 0
+        while (offset < pcm.size && !session.cancelled.get()) {
+            val written = track.write(pcm, offset, pcm.size - offset, AudioTrack.WRITE_BLOCKING)
+            if (written <= 0) {
+                if (session.cancelled.get()) return
+                throw IllegalStateException("ऑडिओ आउटपुटमध्ये डेटा लिहिता आला नाही (code $written).")
+            }
+            offset += written
+        }
+    }
+
+    @Synchronized
+    fun setDspEnabled(enabled: Boolean) {
+        dspEnabled = enabled
     }
 
     @Synchronized
@@ -165,21 +211,22 @@ class ThunderAudioPlayer(private val context: Context) {
         if (band !in savedBandGainsDb.indices) return
         val gain = gainDb.coerceIn(-15, 15).toFloat()
         savedBandGainsDb[band] = gain
-        dsp?.setBandGainDb(band, gain)
+        activeSession?.dsp?.setBandGainDb(band, gain)
     }
 
     @Synchronized
     fun setPreampDb(gainDb: Int) {
         val gain = gainDb.coerceIn(-15, 15).toFloat()
         savedPreampDb = gain
-        dsp?.setPreampDb(gain)
+        activeSession?.dsp?.setPreampDb(gain)
     }
 
     @Synchronized
     fun stop() {
-        stopRequested = true
-        try { track?.pause() } catch (_: Throwable) {}
-        try { track?.flush() } catch (_: Throwable) {}
-        worker = null
+        val session = activeSession ?: return
+        session.cancelled.set(true)
+        try { session.track?.pause() } catch (_: Throwable) {}
+        try { session.track?.flush() } catch (_: Throwable) {}
+        activeSession = null
     }
 }

@@ -19,9 +19,10 @@ class MainActivity : Activity() {
     private val accent = Color.rgb(80, 190, 255)
     private val white = Color.WHITE
     private val muted = Color.rgb(170, 184, 202)
-    private val systemEq = SystemEqualizerController()
     private lateinit var audioPlayer: ThunderAudioPlayer
     private lateinit var playbackStatus: TextView
+    private var masterEnabled = true
+    private var bypassEnabled = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -49,13 +50,16 @@ class MainActivity : Activity() {
         playbackStatus = addText(root, "गाणं निवडण्यासाठी वरचं बटण दाबा.", 13f, accent, false)
 
         addText(root, "16-Band Equalizer", 22f, white, true)
-        val eqAvailable = systemEq.open()
-        val statusMessage = if (eqAvailable) "Android EQ effect opened • ${systemEq.bandCount()} device bands • external audio routing not verified" else "Android system EQ unavailable • in-app player DSP is separate"
-        val status = addText(root, statusMessage, 12f, muted, false)
-        status.setPadding(0, 4, 0, 18)
+        addText(root, "In-app PCM DSP सक्रिय • फोनचा global/system EQ बदललेला नाही", 12f, muted, false)
 
-        addToggle(root, "Master control (setup pending)", true)
-        addToggle(root, "One-tap Bypass (setup pending)", false)
+        addToggle(root, "Master Control", true) { enabled ->
+            masterEnabled = enabled
+            audioPlayer.setDspEnabled(masterEnabled && !bypassEnabled)
+        }
+        addToggle(root, "One-tap Bypass", false) { enabled ->
+            bypassEnabled = enabled
+            audioPlayer.setDspEnabled(masterEnabled && !bypassEnabled)
+        }
         addSlider(root, "Preamp (in-app player)", "-15 dB", "+15 dB", 15) { gain ->
             audioPlayer.setPreampDb(gain)
         }
@@ -66,15 +70,13 @@ class MainActivity : Activity() {
             "1 kHz", "1.6 kHz", "2.5 kHz", "4 kHz",
             "6.3 kHz", "10 kHz", "12.5 kHz", "16 kHz"
         )
-        val frequencies = intArrayOf(25, 40, 63, 100, 160, 250, 400, 630, 1000, 1600, 2500, 4000, 6300, 10000, 12500, 16000)
         bands.forEachIndexed { index, band ->
             addSlider(root, band, "-15 dB", "+15 dB", 15) { gain ->
                 audioPlayer.setBandGainDb(index, gain)
-                systemEq.setGainForFrequency(frequencies[index], gain)
             }
         }
 
-        addText(root, "टीप: निवडलेल्या फाइलचा आवाज Thunder X च्या PCM प्लेयरमधून DSP करून वाजवला जातो. Spotify किंवा इतर ॲप्सचा आवाज यातून बदलत नाही. फोनवर प्रत्यक्ष चाचणी बाकी आहे. Master आणि Bypass नियंत्रणं अजून तयार नाहीत.", 13f, muted, false)
+        addText(root, "टीप: निवडलेल्या फाइलचा आवाज Thunder X च्या PCM प्लेयरमधून DSP करून वाजवला जातो. Spotify किंवा इतर ॲप्सचा आवाज यातून बदलत नाही. फोनवर प्रत्यक्ष चाचणी बाकी आहे. Master Control आणि One-tap Bypass हे निवडलेल्या फाइलच्या DSP प्रक्रियेला नियंत्रित करतात.", 13f, muted, false)
     }
 
     private fun openAudioPicker() {
@@ -99,7 +101,6 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         audioPlayer.stop()
-        systemEq.close()
         super.onDestroy()
     }
 
@@ -113,7 +114,7 @@ class MainActivity : Activity() {
         root.addView(button, lp)
     }
 
-    private fun addToggle(root: LinearLayout, label: String, checked: Boolean) {
+    private fun addToggle(root: LinearLayout, label: String, checked: Boolean, onChanged: (Boolean) -> Unit) {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -130,6 +131,7 @@ class MainActivity : Activity() {
             setTextColor(white)
         }
         row.addView(text, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        toggle.setOnCheckedChangeListener { _, isChecked -> onChanged(isChecked) }
         row.addView(toggle)
         val lp = matchWrap()
         lp.bottomMargin = 10
