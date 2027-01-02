@@ -26,6 +26,7 @@ class ThunderAudioPlayer(private val context: Context) {
     @Volatile private var activeSession: PlaybackSession? = null
     private val savedBandGainsDb = FloatArray(16)
     private var savedPreampDb = 0f
+    @Volatile private var dspEnabled = true
 
     @Synchronized
     fun play(uri: Uri, onStatus: (String) -> Unit = {}) {
@@ -146,7 +147,7 @@ class ThunderAudioPlayer(private val context: Context) {
                                     val sampleCount = bytes.remaining() / 2
                                     val samples = FloatArray(sampleCount) { (bytes.short / 32768f).coerceIn(-1f, 1f) }
                                     val frameCount = samples.size / channels
-                                    session.dsp?.process(samples, frameCount)
+                                    if (dspEnabled) session.dsp?.process(samples, frameCount)
                                     val pcm = ShortArray(frameCount * channels) { i ->
                                         (samples[i] * 32767f).toInt().coerceIn(-32768, 32767).toShort()
                                     }
@@ -155,7 +156,7 @@ class ThunderAudioPlayer(private val context: Context) {
                                     val sampleCount = bytes.remaining() / 4
                                     val samples = FloatArray(sampleCount) { bytes.float.coerceIn(-1f, 1f) }
                                     val frameCount = samples.size / channels
-                                    session.dsp?.process(samples, frameCount)
+                                    if (dspEnabled) session.dsp?.process(samples, frameCount)
                                     val pcm = ShortArray(frameCount * channels) { i ->
                                         (samples[i] * 32767f).toInt().coerceIn(-32768, 32767).toShort()
                                     }
@@ -198,6 +199,11 @@ class ThunderAudioPlayer(private val context: Context) {
             }
             offset += written
         }
+    }
+
+    @Synchronized
+    fun setDspEnabled(enabled: Boolean) {
+        dspEnabled = enabled
     }
 
     @Synchronized
