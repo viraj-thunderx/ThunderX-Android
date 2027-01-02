@@ -55,6 +55,9 @@ class ThunderParametricEq64Test {
         eq.setBandQ(1, 100f)
         assertTrue(eq.getBandFrequencyHz(1) <= 20_000)
         assertEquals(ThunderParametricEq64.MAX_Q, eq.getBandQ(1), 0f)
+
+        eq.setBandQ(2, Float.NaN)
+        assertEquals(1f, eq.getBandQ(2), 0f)
     }
 
     @Test
@@ -122,5 +125,13 @@ class ThunderParametricEq64Test {
             channelCountRejected = true
         }
         assertTrue(channelCountRejected)
+
+        var sampleRateRejected = false
+        try {
+            ThunderParametricEq64(channelCount = 1, sampleRate = 7_999)
+        } catch (_: IllegalArgumentException) {
+            sampleRateRejected = true
+        }
+        assertTrue(sampleRateRejected)
     }
 }

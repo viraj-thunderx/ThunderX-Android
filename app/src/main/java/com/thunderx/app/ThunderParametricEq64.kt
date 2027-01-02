@@ -24,6 +24,13 @@ class ThunderParametricEq64(
         private const val MIN_FREQUENCY_HZ = 20
         private const val LIMITER_CEILING = 0.98f
         private const val LIMITER_RELEASE = 0.0025f
+
+        private fun supportedMaxFrequency(sampleRate: Int): Int {
+            require(sampleRate >= 8_000) { "Sample rate is too low" }
+            return minOf(20_000, (sampleRate * 0.45f).toInt()).also {
+                require(it > MIN_FREQUENCY_HZ) { "Sample rate cannot support the EQ frequency range" }
+            }
+        }
     }
 
     private data class Coefficients(
@@ -33,7 +40,7 @@ class ThunderParametricEq64(
 
     private data class State(var z1: Float = 0f, var z2: Float = 0f)
 
-    private val maxFrequencyHz = minOf(20_000, (sampleRate * 0.45f).toInt())
+    private val maxFrequencyHz = supportedMaxFrequency(sampleRate)
     private val frequenciesHz = IntArray(BAND_COUNT) { index ->
         val ratio = index.toDouble() / (BAND_COUNT - 1).toDouble()
         (MIN_FREQUENCY_HZ * (maxFrequencyHz.toDouble() / MIN_FREQUENCY_HZ).pow(ratio))
@@ -53,8 +60,6 @@ class ThunderParametricEq64(
 
     init {
         require(channelCount in 1..2) { "Only mono and stereo PCM are supported" }
-        require(sampleRate >= 8_000) { "Sample rate is too low" }
-        require(maxFrequencyHz > MIN_FREQUENCY_HZ) { "Sample rate cannot support the EQ frequency range" }
     }
 
     @Synchronized
@@ -97,7 +102,7 @@ class ThunderParametricEq64(
     @Synchronized
     fun setBandQ(band: Int, value: Float) {
         require(band in 0 until BAND_COUNT)
-        qValues[band] = finiteOrZero(value).coerceIn(MIN_Q, MAX_Q)
+        qValues[band] = (if (value.isFinite()) value else 1f).coerceIn(MIN_Q, MAX_Q)
         updateCoefficients(band)
     }
 
