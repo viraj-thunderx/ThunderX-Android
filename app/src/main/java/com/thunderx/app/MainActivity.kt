@@ -21,6 +21,8 @@ class MainActivity : Activity() {
     private val muted = Color.rgb(170, 184, 202)
     private lateinit var audioPlayer: ThunderAudioPlayer
     private lateinit var playbackStatus: TextView
+    private var masterEnabled = true
+    private var bypassEnabled = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -50,8 +52,14 @@ class MainActivity : Activity() {
         addText(root, "16-Band Equalizer", 22f, white, true)
         addText(root, "In-app PCM DSP सक्रिय • फोनचा global/system EQ बदललेला नाही", 12f, muted, false)
 
-        addToggle(root, "Master control (setup pending)", true)
-        addToggle(root, "One-tap Bypass (setup pending)", false)
+        addToggle(root, "Master Control", true) { enabled ->
+            masterEnabled = enabled
+            audioPlayer.setDspEnabled(masterEnabled && !bypassEnabled)
+        }
+        addToggle(root, "One-tap Bypass", false) { enabled ->
+            bypassEnabled = enabled
+            audioPlayer.setDspEnabled(masterEnabled && !bypassEnabled)
+        }
         addSlider(root, "Preamp (in-app player)", "-15 dB", "+15 dB", 15) { gain ->
             audioPlayer.setPreampDb(gain)
         }
@@ -68,7 +76,7 @@ class MainActivity : Activity() {
             }
         }
 
-        addText(root, "टीप: निवडलेल्या फाइलचा आवाज Thunder X च्या PCM प्लेयरमधून DSP करून वाजवला जातो. Spotify किंवा इतर ॲप्सचा आवाज यातून बदलत नाही. फोनवर प्रत्यक्ष चाचणी बाकी आहे. Master आणि Bypass नियंत्रणं अजून तयार नाहीत.", 13f, muted, false)
+        addText(root, "टीप: निवडलेल्या फाइलचा आवाज Thunder X च्या PCM प्लेयरमधून DSP करून वाजवला जातो. Spotify किंवा इतर ॲप्सचा आवाज यातून बदलत नाही. फोनवर प्रत्यक्ष चाचणी बाकी आहे. Master Control आणि One-tap Bypass हे निवडलेल्या फाइलच्या DSP प्रक्रियेला नियंत्रित करतात.", 13f, muted, false)
     }
 
     private fun openAudioPicker() {
@@ -106,7 +114,7 @@ class MainActivity : Activity() {
         root.addView(button, lp)
     }
 
-    private fun addToggle(root: LinearLayout, label: String, checked: Boolean) {
+    private fun addToggle(root: LinearLayout, label: String, checked: Boolean, onChanged: (Boolean) -> Unit) {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -123,6 +131,7 @@ class MainActivity : Activity() {
             setTextColor(white)
         }
         row.addView(text, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        toggle.setOnCheckedChangeListener { _, isChecked -> onChanged(isChecked) }
         row.addView(toggle)
         val lp = matchWrap()
         lp.bottomMargin = 10
