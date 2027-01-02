@@ -82,6 +82,7 @@ class ThunderPcmDspTest {
         val dsp = ThunderPcmDsp(channelCount = 1, sampleRate = 44_100)
         dsp.setPreampDb(12f)
         dsp.setBandGainDb(4, 10f)
+        dsp.process(FloatArray(128) { if (it == 0) 0.8f else 0f })
         dsp.reset()
         val pcm = floatArrayOf(0.3f, -0.4f, 0.1f)
 
