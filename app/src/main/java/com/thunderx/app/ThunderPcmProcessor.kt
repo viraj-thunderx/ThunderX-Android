@@ -5,7 +5,8 @@ package com.thunderx.app
  * Audio samples are interleaved mono/stereo float PCM and are processed in place.
  */
 interface ThunderPcmProcessor {
+    val channelCount: Int
     fun setPreampDb(value: Float)
     fun reset()
-    fun process(buffer: FloatArray, frameCount: Int = buffer.size)
+    fun process(buffer: FloatArray, frameCount: Int = buffer.size / channelCount)
 }
