@@ -150,4 +150,19 @@ class ThunderPcmDspTest {
         assertTrue(rejected)
     }
 
+
+    @Test
+    fun limiterAttacksImmediatelyAndReleasesGradually() {
+        val dsp = ThunderPcmDsp(channelCount = 1, sampleRate = 48_000)
+        dsp.setPreampDb(15f)
+        val pcm = floatArrayOf(1f, 0.1f, 0.1f)
+
+        dsp.process(pcm)
+
+        assertEquals(0.98f, pcm[0], 0.0001f)
+        assertTrue(pcm[1] < 0.11f)
+        assertTrue(pcm[2] > pcm[1])
+        assertTrue(pcm.all { it.isFinite() && kotlin.math.abs(it) <= 0.98f })
+    }
+
 }
