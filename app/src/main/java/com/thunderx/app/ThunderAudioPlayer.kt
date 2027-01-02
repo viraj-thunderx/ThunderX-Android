@@ -98,6 +98,17 @@ class ThunderAudioPlayer(private val context: Context) {
                                 savedBandGainsDb.forEachIndexed { index, gain -> newDsp.setBandGainDb(index, gain) }
                                 session.dsp = newDsp
                             }
+                            // A decoder may report a changed output format more than once.
+                            // Release the previous track before creating its replacement.
+                            audioTrack?.let { previousTrack ->
+                                try { previousTrack.pause() } catch (_: Throwable) {}
+                                try { previousTrack.flush() } catch (_: Throwable) {}
+                                try { previousTrack.stop() } catch (_: Throwable) {}
+                                try { previousTrack.release() } catch (_: Throwable) {}
+                            }
+                            audioTrack = null
+                            session.track = null
+
                             val channelMask = if (channels == 1) AudioFormat.CHANNEL_OUT_MONO else AudioFormat.CHANNEL_OUT_STEREO
                             val minBytes = AudioTrack.getMinBufferSize(sampleRate, channelMask, AudioFormat.ENCODING_PCM_16BIT)
                             require(minBytes > 0) { "फोनचा ऑडिओ आउटपुट सुरू करता आला नाही." }
