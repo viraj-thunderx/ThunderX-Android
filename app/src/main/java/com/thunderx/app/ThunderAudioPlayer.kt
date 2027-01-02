@@ -83,7 +83,8 @@ class ThunderAudioPlayer(private val context: Context) {
                         MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
                             val format = decoder.outputFormat
                             sampleRate = format.getInteger(android.media.MediaFormat.KEY_SAMPLE_RATE)
-                            channels = format.getInteger(android.media.MediaFormat.KEY_CHANNEL_COUNT).coerceIn(1, 2)
+                            channels = format.getInteger(android.media.MediaFormat.KEY_CHANNEL_COUNT)
+                            require(channels in 1..2) { "या फाइलमध्ये mono/stereo ऑडिओच सपोर्ट आहे." }
                             if (format.containsKey(android.media.MediaFormat.KEY_PCM_ENCODING)) {
                                 pcmEncoding = format.getInteger(android.media.MediaFormat.KEY_PCM_ENCODING)
                             }
